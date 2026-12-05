@@ -220,6 +220,8 @@ func _ready() -> void:
 const LEVEL_MUSIC := [
 	"Ticking_Gumdrop_Lane", "Gumball_Velocity", "Spun_Sugar_Waltz", "Sugar_Coated_Dash", "Gumball_Velocity_2",
 	"Ticking_Gumdrop_Lane", "Spun_Sugar_Waltz", "Sugar_Coated_Dash", "Gumball_Velocity", "Gumball_Velocity_2",
+	"Gumball_Velocity", "Tiptoeing_Through_Taffy", "Sunlight_On_Frosting", "Spun_Sugar_Waltz", "Sugar_Marble_Tumble",
+	"Ticking_Gumdrop_Lane", "Sugar_Marble_Tumble", "Sunlight_On_Frosting", "Tiptoeing_Through_Taffy", "Candy_Marble_Sprint",
 ]
 const FINISH_MUSIC := "Gold_Star_Finish"
 const MUSIC_DB := -9.0
