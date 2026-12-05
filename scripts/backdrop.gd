@@ -20,6 +20,9 @@ var _spinners: Array[Node3D] = []
 var _risers: Array[Node3D] = []
 var _time := 0.0
 var _bounds := Rect2()
+## Distance kept from the track: more on tall levels, whose low floors would
+## otherwise sit right next to the scenery and get crowded or hidden by it.
+var _clearance := CLEARANCE
 
 
 func setup(level_data: LevelBase, seed_value: int) -> void:
@@ -28,7 +31,12 @@ func setup(level_data: LevelBase, seed_value: int) -> void:
 
 
 func _ready() -> void:
-	_bounds = Rect2(0, 0, level.cols * LevelBase.TILE, level.rows * LevelBase.TILE).grow(24.0)
+	var top := 0.0
+	for j in level.rows:
+		for i in level.cols:
+			top = maxf(top, level.tier_of(i, j) * level.step)
+	_clearance = CLEARANCE + maxf(0.0, top - 6.0) * 0.6
+	_bounds = Rect2(0, 0, level.cols * LevelBase.TILE, level.rows * LevelBase.TILE).grow(24.0 + _clearance - CLEARANCE)
 	var spots := _free_spots(11.0)
 	# Seeded shuffle, so the same level always gets the same scenery.
 	for i in range(spots.size() - 1, 0, -1):
@@ -68,11 +76,11 @@ func _free_spots(step: float) -> Array[Vector2]:
 
 
 func _clear(p: Vector2) -> bool:
-	var r := int(ceil(CLEARANCE / LevelBase.TILE))
+	var r := int(ceil(_clearance / LevelBase.TILE))
 	var t := level.tile_at(p.x, p.y)
 	for i in range(t.x - r, t.x + r + 1):
 		for j in range(t.y - r, t.y + r + 1):
-			if level.is_tile_ground(i, j) and level.tile_center(i, j).distance_to(p) < CLEARANCE:
+			if level.is_tile_ground(i, j) and level.tile_center(i, j).distance_to(p) < _clearance:
 				return false
 	return true
 

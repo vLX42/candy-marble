@@ -49,6 +49,7 @@ const TOOLS := [
 	["star", "Star", "Objects", "Rollover star (pinball toy)."],
 	["target", "Target", "Objects", "Drop target (pinball toy)."],
 	["decor", "Decor", "Objects", "Candy scenery. Pick the kind below."],
+	["rail", "Rail", "Objects", "Peppermint guard rail along a tile edge (Shift snaps to half tiles). R turns it, set its length in Selected."],
 	["enemy", "Sweeper", "Monsters", "Wind-up block that patrols. Drag to set how far it walks."],
 	["stomper", "Stomper", "Monsters", "Drops down and squashes the marble."],
 	["hopper", "Hopper", "Monsters", "Hops back and forth. Drag to set its path."],
@@ -84,6 +85,7 @@ const EXTRA_NAMES := {
 	"slingshot": "Slingshot", "cannon": "Cannon", "catapult": "Catapult", "loop": "Loop", "chute": "Chute",
 	"hoop": "Hoop", "spinner": "Spinner", "redirect": "Turner", "flipper": "Flipper",
 	"steelie": "Steelie", "slime": "Slime", "pipe": "Pipe", "bird": "Bird", "goalpad": "Goal pad",
+	"rail": "Rail",
 }
 const PAINT_TOOLS := ["road", "paint", "raise", "lower", "ramp", "erase", "waves", "hill", "trench", "goo", "humps", "ice", "clear", "decor",
 	"bumper", "star", "target", "booster"]
@@ -565,7 +567,7 @@ func _stroke_begin(tile: Vector2i, f: Vector2, shift: bool) -> void:
 		_road_square = []
 		_road_heading = 0
 		var c := hchar(tile.x, tile.y)
-		_road_tier = int(c) if c.is_valid_int() else tier
+		_road_tier = LevelBase.tier_value(c) if LevelBase.tier_value(c) >= 0 else tier
 	_apply(tile, f, shift)
 
 
@@ -629,7 +631,7 @@ func _apply(tile: Vector2i, f: Vector2, shift: bool) -> void:
 				for di in range(lo, lo + road_width):
 					var g := ensure_tile(tile.x + di + _shift.x - s3.x, tile.y + dj + _shift.y - s3.y)
 					if g.x >= 0:
-						set_h(g.x, g.y, str(_road_tier))
+						set_h(g.x, g.y, LevelBase.tier_char(_road_tier))
 						_road_tiles[g] = true
 						sq.append(g)
 			# Keep the last square in the latest coordinates.
@@ -641,7 +643,7 @@ func _apply(tile: Vector2i, f: Vector2, shift: bool) -> void:
 			for t in _brush_tiles(tile):
 				var g := ensure_tile(t.x + _shift.x - s0.x, t.y + _shift.y - s0.y)
 				if g.x >= 0:
-					set_h(g.x, g.y, str(tier))
+					set_h(g.x, g.y, LevelBase.tier_char(tier))
 		"raise", "lower":
 			var s1 := _shift
 			for t0 in _brush_tiles(tile):
@@ -655,10 +657,10 @@ func _apply(tile: Vector2i, f: Vector2, shift: bool) -> void:
 						var g := ensure_tile(t.x + _shift.x - s1.x, t.y + _shift.y - s1.y)
 						if g.x >= 0:
 							set_h(g.x, g.y, "0")
-					elif c.is_valid_int():
-						set_h(t.x, t.y, str(mini(9, int(c) + 1)))
-				elif c.is_valid_int():
-					set_h(t.x, t.y, str(maxi(0, int(c) - 1)))
+					elif LevelBase.tier_value(c) >= 0:
+						set_h(t.x, t.y, LevelBase.tier_char(LevelBase.tier_value(c) + 1))
+				elif LevelBase.tier_value(c) >= 0:
+					set_h(t.x, t.y, LevelBase.tier_char(LevelBase.tier_value(c) - 1))
 		"ramp":
 			var s2 := _shift
 			for t in _brush_tiles(tile):
@@ -678,8 +680,8 @@ func _apply(tile: Vector2i, f: Vector2, shift: bool) -> void:
 			_flood(tile)
 		"pick":
 			var c := hchar(tile.x, tile.y)
-			if c.is_valid_int():
-				tier = int(c)
+			if LevelBase.tier_value(c) >= 0:
+				tier = LevelBase.tier_value(c)
 				set_tool("paint")
 				ui.toast("Height %d" % tier)
 			return
@@ -753,8 +755,8 @@ func _tier_along(t: Vector2i, v: Vector2i) -> int:
 	var p := t + v
 	for k in 12:
 		var c := hchar(p.x, p.y)
-		if c.is_valid_int():
-			return int(c)
+		if LevelBase.tier_value(c) >= 0:
+			return LevelBase.tier_value(c)
 		if c not in LevelBase.RAMPS:
 			return -1
 		p += v
@@ -796,14 +798,14 @@ func _fill_box(a: Vector2i, b: Vector2i) -> void:
 			var edge := i == lo.x or i == hi.x or j == lo.y or j == hi.y
 			var t := tier
 			if box_walls and edge and hi.x - lo.x >= 2 and hi.y - lo.y >= 2:
-				t = mini(9, tier + 1)
-			set_h(i, j, str(t))
+				t = mini(LevelBase.MAX_TIER, tier + 1)
+			set_h(i, j, LevelBase.tier_char(t))
 	mark_edited(true)
 
 
 func _flood(start: Vector2i) -> void:
 	var from := hchar(start.x, start.y)
-	var to := str(tier)
+	var to := LevelBase.tier_char(tier)
 	if from == to:
 		return
 	var seen := {start: true}
@@ -1166,7 +1168,7 @@ func _section_origin(tile: Vector2i, h: int) -> Vector2i:
 
 func _section_tier(tile: Vector2i) -> int:
 	var c := hchar(tile.x, tile.y)
-	var t := int(c) if c.is_valid_int() else tier
+	var t := LevelBase.tier_value(c) if LevelBase.tier_value(c) >= 0 else tier
 	return t + TrackPieces.get_piece(section_id).entry
 
 
@@ -1234,7 +1236,7 @@ func _put_section(id: String, origin: Vector2i, h: int, t: int, at_end: bool) ->
 
 ## Sets where the next section attaches (Road ends, or picking a spot).
 func set_track_end(origin: Vector2i, h: int, t: int) -> void:
-	lv.track_end = [origin.x, origin.y, h, clampi(t, 0, 9)]
+	lv.track_end = [origin.x, origin.y, h, clampi(t, 0, LevelBase.MAX_TIER)]
 
 
 func _road_tile(fwd: int, lat: int) -> Vector2i:
@@ -1263,15 +1265,15 @@ func _finish_road() -> void:
 	var c2 := hchar(p2.x, p2.y)
 	var joined := false
 	var ramp_top := t
-	if c1.is_valid_int() and not _road_tiles.has(p1):
-		var u := int(c1)
+	if LevelBase.tier_value(c1) >= 0 and not _road_tiles.has(p1):
+		var u := LevelBase.tier_value(c1)
 		# A rail in the way: open it up to the ground behind it.
-		if c2.is_valid_int() and u == int(c2) + 1:
-			u = int(c2)
+		if LevelBase.tier_value(c2) >= 0 and u == LevelBase.tier_value(c2) + 1:
+			u = LevelBase.tier_value(c2)
 			for lat in range(latmin, latmax + 1):
 				var q := _road_tile(front + 1, lat)
-				if hchar(q.x, q.y).is_valid_int():
-					set_h(q.x, q.y, str(u))
+				if LevelBase.tier_value(hchar(q.x, q.y)) >= 0:
+					set_h(q.x, q.y, LevelBase.tier_char(u))
 		joined = true
 		if u != t:
 			# Ramp over the last columns of the road, rising towards the higher side.
@@ -1298,12 +1300,12 @@ func _finish_road() -> void:
 		var d0 := _shift - s0
 		ensure_tile(hi.x + 1 + d0.x, hi.y + 1 + d0.y)
 		for p: Vector2i in _road_tiles:
-			var rail := mini(9, (ramp_top if not hchar(p.x, p.y).is_valid_int() else t) + 1)
+			var rail := mini(LevelBase.MAX_TIER, (ramp_top if LevelBase.tier_value(hchar(p.x, p.y)) < 0 else t) + 1)
 			for dj in [-1, 0, 1]:
 				for di in [-1, 0, 1]:
 					var n: Vector2i = p + Vector2i(di, dj)
 					if not _road_tiles.has(n) and not is_ground(n.x, n.y):
-						set_h(n.x, n.y, str(rail))
+						set_h(n.x, n.y, LevelBase.tier_char(rail))
 		# front / lateral numbers moved with the map too.
 		var dd := _shift - s0
 		front += dd.x * f.x + dd.y * f.y
@@ -1650,8 +1652,8 @@ func _draw_grid() -> void:
 			var c := line[i]
 			if c == ".":
 				tops[j * w + i] = NAN
-			elif c.is_valid_int():
-				tops[j * w + i] = int(c) * built.step
+			elif LevelBase.tier_value(c) >= 0:
+				tops[j * w + i] = LevelBase.tier_value(c) * built.step
 			else:
 				var ctr := built.tile_center(i, j)
 				tops[j * w + i] = built.surface(i, j, ctr.x, ctr.y)
@@ -1958,7 +1960,7 @@ func _draw_ghost() -> void:
 		var v: Array = res.cells[c]
 		if v[0] == ".":
 			continue
-		var y: float = (int(v[0]) if v[0].is_valid_int() else res.end[3] if not res.end.is_empty() else tier) * built.step + 0.1
+		var y: float = (LevelBase.tier_value(v[0]) if LevelBase.tier_value(v[0]) >= 0 else res.end[3] if not res.end.is_empty() else tier) * built.step + 0.1
 		var col := Color("#6FDDB0", 0.72)
 		if not res.ok:
 			col = Color(Palette.RASPBERRY, 0.65)

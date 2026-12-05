@@ -2,6 +2,7 @@ extends SceneTree
 ## Renders the level editor's tool icons and section thumbnails from the real
 ## terrain and models (needs a window):
 ##   godot --always-on-top -s tools/make_icons.gd && godot --headless --import
+## Only some:  ... -s tools/make_icons.gd -- --only=rail
 ## Writes art/ui/icons/tool_<id>.png and art/ui/icons/piece_<id>.png.
 
 const OUT := "res://art/ui/icons/"
@@ -165,12 +166,18 @@ func _initialize() -> void:
 		slime = [["0"], [], [{type = "slime", tile = [0, 0], travel = [0, 0, 0]}], 2.8],
 		pipe = [["00"], [], [{type = "pipe", tile = [0, 0], target_tile = [0, 0.4]}], 3.4],
 		goalpad = [["000", "000"], [], [{type = "goalpad", tile = [1, 0.5]}], 7.5],
+		rail = [["00", "00"], [], [{type = "rail", tile = [0.5, 0.5], yaw = 0.0, length = 3.4}], 4.4],
 	}
 	for id: String in tiles:
 		jobs.append(["tile", id, tiles[id]])
 	jobs.append(["spawn", "spawn"])
 	for p: Array in TrackPieces.LIST:
 		jobs.append(["piece", p[0]])
+	# --only=rail,goal: just those icons.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--only="):
+			var only := arg.get_slice("=", 1).split(",")
+			jobs = jobs.filter(func(j: Array) -> bool: return j[1] in only)
 
 
 func _process(_d: float) -> bool:

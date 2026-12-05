@@ -9,6 +9,7 @@ shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform float focus = 0.5;        // screen height (0 top, 1 bottom) of the sharp band's centre
 uniform float band = 0.09;        // half the height of the sharp band
+uniform float band_below = 0.09;  // how far the sharp band reaches below the centre
 uniform float ramp = 0.30;        // how far past the band the blur takes to reach full
 uniform float max_blur = 14.0;    // blur radius in pixels at 1080 lines
 uniform int taps = 20;
@@ -27,7 +28,7 @@ vec3 grade(vec3 c, vec2 uv) {
 
 void fragment() {
 	vec2 uv = SCREEN_UV;
-	float away = max(abs(uv.y - focus) - band, 0.0);
+	float away = max(uv.y > focus ? uv.y - focus - band_below : focus - uv.y - band, 0.0);
 	float k = smoothstep(0.0, ramp, away);
 	float lines = 1.0 / SCREEN_PIXEL_SIZE.y;
 	float px = k * max_blur * lines / 1080.0;   // radius in screen pixels

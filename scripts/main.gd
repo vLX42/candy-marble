@@ -4,6 +4,10 @@ extends Node3D
 ## carries over to the next level), handles death, checkpoints, the golf hole,
 ## high scores and the HUD.
 
+## How far the (orthographic) camera sits back from what it looks at. Only
+## matters for clipping: tall levels put floors between it and the marble,
+## and those must stay in front of the near plane.
+const CAM_BACK := 150.0
 const LEVELS: Array[GDScript] = [
 	preload("res://scripts/levels/level_1.gd"),
 	preload("res://scripts/levels/level_2.gd"),
@@ -17,6 +21,14 @@ const LEVELS: Array[GDScript] = [
 	preload("res://scripts/levels/level_10.gd"),
 	preload("res://scripts/levels/level_11.gd"),
 	preload("res://scripts/levels/level_12.gd"),
+	preload("res://scripts/levels/level_13.gd"),
+	preload("res://scripts/levels/level_14.gd"),
+	preload("res://scripts/levels/level_15.gd"),
+	preload("res://scripts/levels/level_16.gd"),
+	preload("res://scripts/levels/level_17.gd"),
+	preload("res://scripts/levels/level_18.gd"),
+	preload("res://scripts/levels/level_19.gd"),
+	preload("res://scripts/levels/level_20.gd"),
 ]
 
 const SCENES := {
@@ -316,8 +328,9 @@ func load_level(data: LevelBase) -> void:
 	_cam_view = INF
 	_cam_hold = 0.0
 	_cam_cool = 0.0
-	_cam_yaw = _track_yaw() if Settings.camera_follow else deg_to_rad(45.0)
+	_cam_yaw = _wanted_yaw()
 	_snap_camera()
+	camera.size = Settings.camera_size() * level.view_zoom
 	hud.set_level(level_index + 1, level.title, level.time_limit, level.race or net_race)
 	_update_best_label()
 	var intro := "%s\nPar %.0f s.  Roll to the %s!" % [level.title, level.time_limit, "hole" if level.hole else "goal"]
@@ -345,9 +358,9 @@ func load_level(data: LevelBase) -> void:
 	_fly_left = FLY_TIME if countdown and _flown != id and _route_world.size() >= 2 else 0.0
 	_flown = id
 	if _fly_left > 0.0:
-		_cam_yaw = deg_to_rad(45.0)
+		_cam_yaw = deg_to_rad(level.view_yaw if level.fixed_view else 45.0)
 		_snap_camera()
-		camera.size = Settings.camera_size() * 1.35
+		camera.size = Settings.camera_size() * level.view_zoom * 1.35
 	if _count_left > 0.0:
 		ball.input_lock = _count_left + _fly_left
 		if rival:
@@ -410,7 +423,7 @@ func _run_key() -> String:
 
 func _process(delta: float) -> void:
 	if is_instance_valid(ball):
-		tilt_shift.follow(camera, ball.global_position, delta)
+		tilt_shift.follow(camera, ball.global_position, delta, level.view_drop)
 	if _handle_pause():
 		return
 	if _fly_left > 0.0:
@@ -468,9 +481,9 @@ func _process(delta: float) -> void:
 		hud.update(level_time, level_time > level.time_limit, falls, place)
 	_update_rush(delta)
 
-	var target_yaw := _track_yaw(delta) if Settings.camera_follow else deg_to_rad(45.0)
+	var target_yaw := _wanted_yaw(delta)
 	if _fly_left > 0.0:
-		target_yaw = deg_to_rad(45.0)
+		target_yaw = deg_to_rad(level.view_yaw if level.fixed_view else 45.0)
 	# Critically damped spring towards the wanted view.
 	var dt := minf(delta, 0.05)
 	_cam_yaw_vel += (CAMERA_TURN * CAMERA_TURN * angle_difference(_cam_yaw, target_yaw) - 2.0 * CAMERA_TURN * _cam_yaw_vel) * dt
@@ -481,11 +494,11 @@ func _process(delta: float) -> void:
 		camera.rotation.z = sin(level_time * 1.7) * deg_to_rad(5.0) * minf(dizzy_left, 1.0)
 	# Upright phones: keep the track's width in view and show more road ahead.
 	camera.keep_aspect = Camera3D.KEEP_WIDTH if Tilt.is_portrait() else Camera3D.KEEP_HEIGHT
-	var want_size := Settings.camera_size() * (1.35 if _fly_left > 0.0 else 1.0)
+	var want_size := Settings.camera_size() * level.view_zoom * (1.35 if _fly_left > 0.0 else 1.0)
 	camera.size = lerpf(camera.size, want_size, 1.0 - exp(-3.0 * delta))
 	var k := 1.0 - exp(-CAMERA_FOLLOW * delta)
 	_cam_at = _cam_at.lerp(_camera_focus(), k)
-	camera.global_position = _cam_at + camera.global_basis.z * 40.0
+	camera.global_position = _cam_at + camera.global_basis.z * CAM_BACK
 	if _shake > 0.0:
 		camera.h_offset = randf_range(-_shake, _shake)
 		camera.v_offset = randf_range(-_shake, _shake)
@@ -830,6 +843,14 @@ func _on_rival_goal() -> void:
 	show_message(hud.sticky)
 
 
+## Camera yaw: fixed for levels that ask for it (tall descents), else the
+## track-follow view or the plain isometric one.
+func _wanted_yaw(delta := 0.0) -> float:
+	if level.fixed_view:
+		return deg_to_rad(level.view_yaw)
+	return _track_yaw(delta) if Settings.camera_follow else deg_to_rad(45.0)
+
+
 ## Camera yaw that points the track just ahead of the ball up the screen.
 func _track_yaw(delta := 0.0) -> float:
 	if _route_world.size() < 2 or ball == null:
@@ -912,13 +933,13 @@ func _snap_camera() -> void:
 	_cam_yaw_vel = 0.0
 	camera.rotation = Vector3(deg_to_rad(CAMERA_ROTATION.x), _cam_yaw, 0.0)
 	_cam_at = _camera_focus()
-	camera.global_position = _cam_at + camera.global_basis.z * 40.0
+	camera.global_position = _cam_at + camera.global_basis.z * CAM_BACK
 
 
 ## What the camera looks at: the marble, or the flyover point along the route.
 func _camera_focus() -> Vector3:
 	if _fly_left <= 0.0 or _route_world.size() < 2:
-		return ball.global_position
+		return ball.global_position + Vector3.DOWN * level.view_drop
 	# Ease from the flag (route end) back to the start.
 	var u := 1.0 - _fly_left / FLY_TIME
 	u = u * u * (3.0 - 2.0 * u)
@@ -1178,7 +1199,7 @@ func _warm_up() -> void:
 	if _warmed or DisplayServer.get_name() == "headless" or not camera or not world:
 		return
 	_warmed = true
-	var at := camera.global_position - camera.global_basis.z * 40.0
+	var at := camera.global_position - camera.global_basis.z * CAM_BACK
 	var parts: Array[CPUParticles3D] = [burst(at, [Palette.PINK], 4, 1.0), dust(at, 0.3)]
 	for extra in [Ball.make_trail(), Ball.make_bubbles(0.5)]:
 		world.add_child(extra)
@@ -1304,8 +1325,8 @@ func _setup_environment() -> void:
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_light_color = Color("#F6D5E6")
-	env.fog_depth_begin = 45.0
-	env.fog_depth_end = 90.0
+	env.fog_depth_begin = CAM_BACK + 5.0
+	env.fog_depth_end = CAM_BACK + 50.0
 	env.fog_density = 0.6
 	env.fog_sky_affect = 0.0
 	Settings.match_renderer(env, self)
@@ -1319,18 +1340,28 @@ func _setup_environment() -> void:
 	sun.light_color = Color("#FFF6EC")
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
 	_sun = sun
 	Settings.apply_graphics(_env, _sun)
-	Settings.changed.connect(func() -> void: Settings.apply_graphics(_env, _sun))
+	_aim_shadows(_sun)
+	Settings.changed.connect(func() -> void:
+		Settings.apply_graphics(_env, _sun)
+		_aim_shadows(_sun))
+
+
+## Shadow distance counts from the camera, which sits CAM_BACK away: the
+## first split covers the empty space up to the scene, the second the scene.
+static func _aim_shadows(sun: DirectionalLight3D) -> void:
+	sun.directional_shadow_max_distance = CAM_BACK + 70.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = (CAM_BACK - 30.0) / (CAM_BACK + 70.0)
 
 
 func _setup_camera() -> void:
 	camera = Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = Settings.camera_size()
-	camera.far = 200.0
+	camera.far = CAM_BACK + 260.0
 	camera.rotation_degrees = CAMERA_ROTATION
 	add_child(camera)
 	camera.make_current()

@@ -394,15 +394,15 @@ static func stamp(piece: Dictionary, origin: Vector2i, h: int, tier: int, step: 
 			var oc := orow[x]
 			if hc == "." and oc == ".":
 				continue
-			if hc.is_valid_int():
-				var t: int = tier - piece.entry + int(hc)
+			if LevelBase.tier_value(hc) >= 0:
+				var t: int = tier - piece.entry + LevelBase.tier_value(hc)
 				if t < 0:
 					out.ok = false
 					out.why = "Too low here. Add a Ramp up first, or start the track higher."
 				elif t > 9:
 					out.ok = false
 					out.why = "Too high here. Add a Ramp down first."
-				hc = str(clampi(t, 0, 9))
+				hc = LevelBase.tier_char(t)
 			else:
 				hc = _rot(hc, H_ROT, h)
 			oc = _rot(oc, O_ROT, h)

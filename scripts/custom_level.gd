@@ -14,7 +14,7 @@ extends LevelBase
 const MAX_SIZE := 160
 const MAX_EXTRAS := 400
 const MAX_ROUTE := 400
-const HEIGHT_CHARS := ".0123456789ewsnabcd"
+const HEIGHT_CHARS := ".0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZewsnabcd"
 const OBJECT_CHARS := ".SGBHWT><v^xXzZ-|CKltbg%hr$@#AMIP"
 
 ## Extras and their tweakable numbers: {param: [default, min, max, label]}.
@@ -49,6 +49,7 @@ const EXTRA_PARAMS := {
 	"goalpad": {},
 	"loop": {},
 	"chute": {y = [0.0, -2.0, 6.0, "Height"]},
+	"rail": {length = [4.0, 1.0, 16.0, "Length"]},
 }
 ## Extras that move and can be recoloured and sped up.
 const MONSTERS := ["enemy", "stomper", "hopper", "ghost", "windmill", "steelie", "slime"]
@@ -108,6 +109,13 @@ static func from_dict(d: Dictionary) -> CustomLevel:
 	l.rival_tint = _color_or_none(s.rival_tint)
 	l.break_drop = s.break_drop
 	l.step = s.step
+	l.hump_height = s.hump_height
+	l.hump_length = s.hump_length
+	l.wave_height = s.wave_height
+	l.fixed_view = s.fixed_view
+	l.view_yaw = s.view_yaw
+	l.view_zoom = s.view_zoom
+	l.view_drop = s.view_drop
 	var ex: Array[Dictionary] = []
 	for e: Dictionary in s.extras:
 		ex.append(decode_extra(e))
@@ -155,6 +163,13 @@ static func sanitize(d: Variant) -> Dictionary:
 	out.rival_speed = clampf(_num(src.get("rival_speed"), 1.0), 0.5, 1.6)
 	out.break_drop = clampi(int(_num(src.get("break_drop"), 0)), 0, 18)
 	out.step = snappedf(clampf(_num(src.get("step"), TIER), 0.25, 1.5), 0.05)
+	out.hump_height = clampf(_num(src.get("hump_height"), LevelBase.HUMP_HEIGHT), 0.1, 2.0)
+	out.hump_length = clampf(_num(src.get("hump_length"), 2.0 * LevelBase.TILE), 1.0, 12.0)
+	out.wave_height = clampf(_num(src.get("wave_height"), 0.32), 0.05, 1.5)
+	out.fixed_view = src.get("fixed_view") is bool and src.fixed_view
+	out.view_yaw = wrapf(_num(src.get("view_yaw"), 45.0), 0.0, 360.0)
+	out.view_zoom = clampf(_num(src.get("view_zoom"), 1.0), 0.6, 2.0)
+	out.view_drop = clampf(_num(src.get("view_drop"), 0.0), 0.0, 12.0)
 	out.monster_tint = _color_text(src.get("monster_tint"), "")
 	out.rival_tint = _color_text(src.get("rival_tint"), "")
 	var theme: Dictionary = src.get("theme") if src.get("theme") is Dictionary else {}
@@ -319,6 +334,9 @@ static func dict_from_level(src: LevelBase, keep_route: bool = true) -> Dictiona
 	return sanitize({
 		title = src.title, description = src.description, par = src.time_limit, race = src.race,
 		silly = src.silly, break_drop = src.break_drop, step = src.step,
+		hump_height = src.hump_height, hump_length = src.hump_length, wave_height = src.wave_height,
+		fixed_view = src.fixed_view, view_yaw = src.view_yaw, view_zoom = src.view_zoom,
+		view_drop = src.view_drop,
 		heights = Array(src.heights), objects = objs, extras = extras, route = route,
 		theme = {tiers = tiers, ramp = "#" + src.ramp_color.to_html(false), wall = "#" + src.wall_color.to_html(false)},
 		monster_speed = src.monster_speed, monster_tint = _tint_text(src.monster_tint),

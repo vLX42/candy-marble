@@ -124,6 +124,22 @@ func _tools() -> void:
 	ed.tier = 0
 	_drag("pick", Vector2i(23, 5))
 	_check("pick copies the height", ed.tier == 4 and ed.tool == "paint", "tier %d tool %s" % [ed.tier, ed.tool])
+	# Tall towers: the Height slider reaches tier 35, paint and pick use A-Z.
+	var tall_slider: HSlider = null
+	for sl in ed.ui._options.find_children("*", "HSlider", true, false):
+		if sl.max_value == LevelBase.MAX_TIER:
+			tall_slider = sl
+	var keep: String = ed.hchar(24, 7)
+	ed.tier = 24
+	_drag("paint", Vector2i(24, 7))
+	var painted: String = ed.hchar(24, 7)
+	ed.tier = 0
+	_drag("pick", Vector2i(24, 7))
+	_check("tall heights: slider, paint and pick", tall_slider != null and painted == "O" and ed.tier == 24,
+		"slider %s painted %s picked %d" % [tall_slider != null, painted, ed.tier])
+	ed.tier = LevelBase.tier_value(keep) if LevelBase.tier_value(keep) >= 0 else 4
+	_drag("paint", Vector2i(24, 7))
+	ed.tier = 4
 
 	# Objects.
 	_drag("spawn", Vector2i(4, 5))
@@ -288,6 +304,22 @@ func _sanitize() -> void:
 	var lvl := CustomLevel.from_dict(l)
 	lvl.build()
 	_check("sanitised level builds", lvl.cols == 10 and lvl.goal != Vector2.INF, "%dx%d" % [lvl.cols, lvl.rows])
+	# Tall levels: fixed camera settings, A-Z tiers, ripple height and rails.
+	var tall := CustomLevel.sanitize({heights = ["UU00", "UU00"], objects = ["S..G", "...."],
+		fixed_view = true, view_yaw = 135.0, view_zoom = 9.0, view_drop = 5.0, wave_height = 0.7,
+		extras = [{type = "rail", tile = [0.5, 0.5], yaw = 90.0, length = 6.0}]})
+	var tl := CustomLevel.from_dict(tall)
+	tl.build()
+	_check("camera settings survive", tl.fixed_view and tl.view_yaw == 135.0 and tl.view_zoom == 2.0
+		and tl.view_drop == 5.0 and is_equal_approx(tl.wave_height, 0.7),
+		"%s %s %s %s" % [tl.fixed_view, tl.view_yaw, tl.view_zoom, tl.view_drop])
+	_check("A-Z tiers are tall ground", tl.tier_of(0, 0) == 30 and tl.height(1.0, 1.0) == 30.0 * tl.step, str(tl.tier_of(0, 0)))
+	var rail_e: Dictionary = {}
+	for e in tl.entities:
+		if e.type == "decor" and e.get("kind") == "cane_rail":
+			rail_e = e
+	_check("rail becomes a peppermint rail on the high side", not rail_e.is_empty() and rail_e.length == 6.0
+		and is_equal_approx(rail_e.y, 30.0 * tl.step), str(rail_e))
 
 
 func _start_game() -> void:

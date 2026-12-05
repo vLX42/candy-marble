@@ -9,6 +9,7 @@ const SHADER := preload("res://scripts/tilt_shift.gdshader")
 
 ## Screen height (0 top, 1 bottom) of the sharp band.
 var focus := 0.5
+const BAND := 0.09
 var _mat: ShaderMaterial
 
 
@@ -31,11 +32,17 @@ func _apply() -> void:
 	_mat.set_shader_parameter("taps", 20 if Settings.graphics_high else 10)
 
 
-## Glide the sharp band to where this world point is on screen.
-func follow(camera: Camera3D, world_pos: Vector3, delta: float) -> void:
+## Glide the sharp band to where this world point is on screen. `below`
+## (world units) stretches the band down over that much drop under the point,
+## so tall levels keep the floors beneath the marble sharp.
+func follow(camera: Camera3D, world_pos: Vector3, delta: float, below := 0.0) -> void:
 	if not visible or not camera:
 		return
-	var h := get_viewport().get_visible_rect().size.y
-	var y := clampf(camera.unproject_position(world_pos).y / maxf(h, 1.0), 0.2, 0.8)
+	var h := maxf(get_viewport().get_visible_rect().size.y, 1.0)
+	var y := clampf(camera.unproject_position(world_pos).y / h, 0.2, 0.8)
 	focus = lerpf(focus, y, 1.0 - exp(-delta * 5.0))
 	_mat.set_shader_parameter("focus", focus)
+	var reach := 0.0
+	if below > 0.0:
+		reach = camera.unproject_position(world_pos + Vector3.DOWN * below * 2.5).y / h - y
+	_mat.set_shader_parameter("band_below", maxf(BAND, reach))

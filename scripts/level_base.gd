@@ -5,8 +5,10 @@ extends RefCounted
 ##
 ## heights map
 ##   .      void
-##   0-9    flat tile at that tier (tier * 0.5 units high). A higher neighbour
-##          is a wall the ball can't climb; a lower one is a drop.
+##   0-9    flat tile at that tier (tier * step units high, step 0.5 unless
+##   A-Z    the level says otherwise); A-Z are tiers 10-35, for tall levels.
+##          A higher neighbour is a wall the ball can't climb; a lower one is
+##          a drop.
 ##   e w s n ramp rising towards +x / -x / +z / -z. A run of ramp tiles blends
 ##          between the flat tiles at both ends. If the high end is void it's a
 ##          kicker (jump ramp) rising 0.35 per unit.
@@ -32,7 +34,8 @@ extends RefCounted
 ##   @ rollover star  # drop target   A sour goo pool (pops the marble)
 ##   M humps: big smooth humps across a run of M tiles (Marble Madness bridges)
 ##   I ice: slippery, hardly any grip
-## extras: loop, cannon {target_tile}, slingshot, hoop {height}, spinner, redirect
+## extras: loop, cannon {target_tile}, slingshot, hoop {height}, spinner, redirect,
+##   rail {length}: peppermint guard rail along local x (yaw turns it)
 
 const TILE := 2.0
 const TIER := 0.5
@@ -43,6 +46,9 @@ const SWEEPER_SPEED := 2.8
 const SWEEPER_FAST := 4.5
 const HUMP_HEIGHT := 0.9
 const RAMPS := ["e", "w", "s", "n", "a", "b", "c", "d"]
+## Flat tile characters, tier 0 to 35.
+const TIER_CHARS := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+const MAX_TIER := 35
 ## Diagonal ramp char -> the tile direction it rises towards.
 const DIAG := {"a": Vector2i(-1, -1), "b": Vector2i(1, -1), "c": Vector2i(-1, 1), "d": Vector2i(1, 1)}
 
@@ -72,6 +78,21 @@ var rival_speed := 1.0
 var rival_tint := Color(0, 0, 0, 0)
 ## Marble breaks on drops of more than this many steps (0 = never).
 var break_drop := 0
+## M humps: peak height and length of one hump (world units). Small, short
+## humps make a ridged, washboard bridge.
+var hump_height := HUMP_HEIGHT
+var hump_length := 2.0 * TILE
+## W ripples: peak height (world units). Bigger = rolling swells.
+var wave_height := 0.32
+## Fixed camera: the view stays at view_yaw degrees instead of turning with the
+## track. For tall descents that run down towards the camera (+x/+z), so the
+## floors above never hide the marble. view_zoom > 1 shows more of the drop.
+var fixed_view := false
+var view_yaw := 45.0
+var view_zoom := 1.0
+## Aim this far below the marble (world units), so more of the floors
+## underneath are on screen; the tilt-shift's sharp band reaches down to them.
+var view_drop := 0.0
 ## Silly Race: slopes push the marble UP and monsters are harmless (squishable).
 var silly := false
 ## False when the finish is a GOAL pad instead of the golf hole (no hole cut).
@@ -114,6 +135,13 @@ func build() -> void:
 		if d.type in ["slingshot", "cannon", "hoop", "spinner", "redirect", "flipper"]:
 			d.kind = d.type
 			d.type = "pinball"
+		if d.type == "rail":
+			# Peppermint guard rail: sits on the higher side of the edge it runs along.
+			d.type = "decor"
+			d.kind = "cane_rail"
+			if not d.has("y"):
+				var n := Vector2(0, 1).rotated(-deg_to_rad(d.get("yaw", 0.0))) * 0.4
+				d.y = maxf(height(d.pos.x + n.x, d.pos.y + n.y), height(d.pos.x - n.x, d.pos.y - n.y))
 		entities.append(d)
 		if d.type == "goalpad" and goal == Vector2.INF:
 			goal = d.pos
@@ -148,8 +176,19 @@ func is_diagonal(i: int, j: int) -> bool:
 
 
 func tier_of(i: int, j: int) -> int:
-	var c := tile_char(i, j)
-	return int(c) if c.is_valid_int() else -1
+	return tier_value(tile_char(i, j))
+
+
+## Tier of a heights-map character (0-9, A-Z = 10-35), -1 if it isn't flat.
+static func tier_value(c: String) -> int:
+	if c.length() != 1:
+		return -1
+	return TIER_CHARS.find(c)
+
+
+## The heights-map character for tier `t` (clamped to 0..MAX_TIER).
+static func tier_char(t: int) -> String:
+	return TIER_CHARS[clampi(t, 0, MAX_TIER)]
 
 
 func tile_center(i: int, j: int) -> Vector2:
@@ -364,7 +403,7 @@ func _wave(x: float, z: float) -> float:
 			mask *= smoothstep(0.0, 1.0, TILE - into)
 		if not w_here:
 			mask = 0.0
-	return 0.32 * mask * sin((x - z) * 1.25) * cos((x + z) * 0.55)
+	return wave_height * mask * sin((x - z) * 1.25) * cos((x + z) * 0.55)
 
 
 ## Each run of M tiles gets whole humps along its longer direction, flat at
@@ -379,7 +418,7 @@ func _build_humps() -> void:
 			var axis := 0 if run[0].y - run[0].x >= run[1].y - run[1].x else 1
 			var a0: float = run[axis].x * TILE
 			var a1: float = (run[axis].y + 1) * TILE
-			_humps[Vector2i(i, j)] = [axis, a0, a1, maxi(1, roundi((a1 - a0) / (2.0 * TILE)))]
+			_humps[Vector2i(i, j)] = [axis, a0, a1, maxi(1, roundi((a1 - a0) / hump_length))]
 
 
 ## First and last tile index of the M run through (i, j) along d.
@@ -407,7 +446,7 @@ func _hump(x: float, z: float) -> float:
 	var c := x if hp[0] == 0 else z
 	var u := clampf((c - hp[1]) / (hp[2] - hp[1]), 0.0, 1.0)
 	var s := sin(PI * hp[3] * u)
-	return HUMP_HEIGHT * s * s
+	return hump_height * s * s
 
 
 func in_hole(x: float, z: float) -> bool:
@@ -437,6 +476,10 @@ func cell_color(i: int, j: int, x: float, z: float) -> Color:
 	else:
 		c = tier_colors[posmod(tier_of(i, j), tier_colors.size())]
 	var f := feature(x, z)
+	if wave_height > 0.32 and not _waves.is_empty():
+		# Tall ripples are coloured like the standard ones (pink sprinkle on the
+		# crests only), not painted pink and blue all over.
+		f -= _wave(x, z) * (1.0 - 0.32 / wave_height)
 	if f < -0.35:
 		c = Palette.SKY.darkened(0.08)
 	elif f > 0.3:

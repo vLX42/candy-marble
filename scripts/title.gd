@@ -117,6 +117,7 @@ func _build_world() -> void:
 	sun.rotation_degrees = Vector3(-55.0, 25.0, 0.0)
 	sun.light_energy = 1.15
 	sun.shadow_enabled = true
+	MainGame._aim_shadows(sun)
 	add_child(sun)
 
 	_level = DemoLevel.new()
@@ -146,7 +147,7 @@ func _build_world() -> void:
 	_cam = Camera3D.new()
 	_cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	_cam.size = 21.0
-	_cam.far = 200.0
+	_cam.far = MainGame.CAM_BACK + 260.0
 	_cam.rotation_degrees = Vector3(-35.264, 45.0, 0.0)
 	add_child(_cam)
 	_cam.make_current()
@@ -159,7 +160,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var center := Vector3(_level.cols, 0.5, _level.rows)  # tiles are 2 units
 	var offset := Vector3(-6.0 + sin(_t * 0.15) * 1.5, 0.0, 6.0 + cos(_t * 0.12) * 1.0)
-	_cam.global_position = center + offset + _cam.global_basis.z * 40.0
+	_cam.global_position = center + offset + _cam.global_basis.z * MainGame.CAM_BACK
 
 
 # --- UI ---------------------------------------------------------------------------

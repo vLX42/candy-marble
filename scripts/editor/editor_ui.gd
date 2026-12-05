@@ -606,7 +606,11 @@ func on_tool_changed() -> void:
 			for st in ["normal", "hover", "pressed", "hover_pressed"]:
 				b.add_theme_stylebox_override(st, sb)
 			g.add_child(b)
-		_options.add_child(_label("Each step is half a marble high. A tile next to a higher one is a wall.", true))
+		var hs := _slider(_options, "Height", 0, LevelBase.MAX_TIER, 1, ed.tier, func(v: float) -> void:
+			ed.tier = int(v), "%d")
+		# Rebuild (button highlight) only once the drag is over.
+		hs.drag_ended.connect(func(_changed: bool) -> void: on_tool_changed())
+		_options.add_child(_label("Number keys pick 0-9; the slider goes up to %d for tall towers. Each step is %.2f high (Step height in the Level tab). A tile next to a higher one is a wall." % [LevelBase.MAX_TIER, ed.lv.get("step", LevelBase.TIER)], true))
 	if t in ["paint", "raise", "lower", "ramp", "erase", "waves", "hill", "trench", "goo", "humps", "ice", "clear"]:
 		_options.add_child(CandyTheme.caption("Brush  ([ and ])"))
 		var row := HBoxContainer.new()
@@ -737,8 +741,8 @@ func on_view_changed() -> void:
 func on_hover(tile: Vector2i) -> void:
 	var c := ed.hchar(tile.x, tile.y)
 	var what := "void"
-	if c.is_valid_int():
-		what = "height %s" % c
+	if LevelBase.tier_value(c) >= 0:
+		what = "height %d" % LevelBase.tier_value(c)
 	elif LevelBase.DIAG.has(c):
 		what = "diagonal ramp"
 	elif c in LevelBase.RAMPS:
@@ -894,6 +898,35 @@ func refresh_level() -> void:
 	_slider(_level_box, "Hard landings", 0, 12, 1, lv.get("break_drop", 0), func(v: float) -> void:
 		ed.set_level_value("break_drop", int(v)), "%d")
 	_level_box.add_child(_label("Marble Madness rule: the marble breaks on drops higher than this many steps. 0 = never.", true))
+
+	_level_box.add_child(HSeparator.new())
+	_level_box.add_child(CandyTheme.caption("CAMERA"))
+	var fixed := CheckBox.new()
+	fixed.text = "Fixed camera (tall levels)"
+	fixed.focus_mode = Control.FOCUS_NONE
+	fixed.button_pressed = lv.get("fixed_view", false)
+	fixed.toggled.connect(func(on: bool) -> void:
+		ed.set_level_value("fixed_view", on)
+		ed.mark_edited())
+	_level_box.add_child(fixed)
+	_level_box.add_child(_label("The view stays put instead of turning with the path. Build the course downhill towards the bottom of the screen, so the floors above never hide the marble. Test play to see it.", true))
+	_slider(_level_box, "Camera angle", 45, 315, 90, lv.get("view_yaw", 45.0), func(v: float) -> void:
+		ed.set_level_value("view_yaw", v), "%d°")
+	_slider(_level_box, "Zoom out", 0.6, 2.0, 0.05, lv.get("view_zoom", 1.0), func(v: float) -> void:
+		ed.set_level_value("view_zoom", v), "%.2fx")
+	_slider(_level_box, "Look down", 0.0, 12.0, 0.5, lv.get("view_drop", 0.0), func(v: float) -> void:
+		ed.set_level_value("view_drop", v), "%.1f")
+	_level_box.add_child(_label("Look down aims the camera below the marble so you see the floors you're heading for. Angle, zoom and look down work for the follow camera too.", true))
+
+	_level_box.add_child(HSeparator.new())
+	_level_box.add_child(CandyTheme.caption("GROUND SHAPES"))
+	_slider(_level_box, "Ripple height", 0.05, 1.5, 0.05, lv.get("wave_height", 0.32), func(v: float) -> void:
+		ed.set_level_value("wave_height", v), "%.2f")
+	_slider(_level_box, "Hump height", 0.1, 2.0, 0.05, lv.get("hump_height", LevelBase.HUMP_HEIGHT), func(v: float) -> void:
+		ed.set_level_value("hump_height", v), "%.2f")
+	_slider(_level_box, "Hump length", 1.0, 12.0, 0.5, lv.get("hump_length", 2.0 * LevelBase.TILE), func(v: float) -> void:
+		ed.set_level_value("hump_length", v), "%.1f")
+	_level_box.add_child(_label("Ripples are the Waves tool, humps the Humps tool. Small short humps make a washboard.", true))
 	_level_box.add_child(HSeparator.new())
 	_level_box.add_child(CandyTheme.caption("RACE"))
 	var race := CheckBox.new()
@@ -979,6 +1012,10 @@ func refresh_level() -> void:
 	row.add_child(_btn("Crop to fit", ed.crop, "Cut away empty rows and columns"))
 	row.add_child(_btn("Fit view", ed.frame_level, "F"))
 
+	# Long checkbox captions wrap, so they can't push the tab wider than the panel.
+	for c in _level_box.get_children():
+		if c is CheckBox:
+			c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_probs_box = VBoxContainer.new()
 	_level_box.add_child(_probs_box)
 	refresh_map_info()

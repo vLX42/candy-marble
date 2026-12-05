@@ -213,6 +213,11 @@ func _check_landing() -> void:
 		return
 	if get_contact_count() == 0:
 		_air_top = maxf(_air_top, global_position.y)
+		# Tall levels: a marble that has already dropped well past break_drop
+		# is lost, so don't wait for it to reach fall_limit far below.
+		if _air_top - global_position.y > break_drop + 4.0:
+			_air_top = -INF
+			die()
 		return
 	if _air_top > -INF and _air_top - global_position.y > break_drop:
 		_air_top = -INF
